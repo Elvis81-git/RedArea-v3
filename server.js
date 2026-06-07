@@ -1146,7 +1146,7 @@ function spawnBoss2() {
     lastKnownTargetPos: null,
     waitTimer: 0,
     shootCooldown: 0,
-    speed: 7.0, // fast boss chase speed
+    speed: 3.5, // fast boss chase speed (slowed down by 50% from 7.0)
     equipped: {
       armor: { type: 'armor_heavy', rarity: 'red' },
       helmet: { type: 'helmet', rarity: 'red' },
@@ -1474,7 +1474,7 @@ function tick() {
         p.usingMed = false;
         const itemInfo = ITEMS[p.medType];
         if (itemInfo) {
-          p.health = Math.min(100, p.health + itemInfo.heal);
+          p.health = Math.min(p.maxHealth, p.health + itemInfo.heal);
           p.socket.emit('heal_complete', { health: p.health });
         }
       }
@@ -1633,6 +1633,11 @@ function tick() {
 
       if (bot.shootCooldown > 0) bot.shootCooldown -= 50;
 
+      if (bot.name === 'BOSS-洪偉能') {
+        if (bot.hongAimTime === undefined) bot.hongAimTime = 0;
+        if (bot.state !== 'chase') bot.hongAimTime = 0;
+      }
+
       // Detect players within radius 400px on the same map and clear Line of Sight
       let targetPlayer = null;
       let targetDist = Infinity;
@@ -1714,8 +1719,15 @@ function tick() {
               bot.vy = 0;
             }
 
-            if (!check.hit && bot.shootCooldown <= 0) {
-              botShoot(mapId, bot, p);
+            if (!check.hit) {
+              bot.hongAimTime = (bot.hongAimTime || 0) + 50;
+              if (bot.hongAimTime >= 1000) {
+                if (bot.shootCooldown <= 0) {
+                  botShoot(mapId, bot, p);
+                }
+              }
+            } else {
+              bot.hongAimTime = 0;
             }
           } else {
             // Normal bot chase behavior
@@ -1798,7 +1810,8 @@ function tick() {
         usingMed: p.usingMed,
         searching: !!p.searchingContainerId,
         extracting: p.extracting,
-        extractTimer: Math.ceil(p.extractTimer)
+        extractTimer: Math.ceil(p.extractTimer),
+        weaponType: p.weaponType
       });
     });
 
@@ -1810,7 +1823,8 @@ function tick() {
       angle: b.angle,
       health: b.health,
       maxHealth: b.maxHealth,
-      state: b.state
+      state: b.state,
+      weaponType: b.weaponType
     })).filter(b => b.health > 0);
 
     const containerList = Array.from(raid.containers.values()).map(c => ({
@@ -1909,7 +1923,13 @@ function executeShoot(mapId, shooterX, shooterY, angle, weaponType, sourceId, is
       raid.bots.forEach((b) => {
         if (b.id === sourceId) return;
         if (b.health <= 0) return;
-        const intersect = rayCircleIntersection(shooterX, shooterY, hitEndpointX, hitEndpointY, b.x, b.y, 20);
+        let hitboxRadius = 20;
+        if (b.name === 'BOSS-洪偉能') {
+          hitboxRadius = 50; // scaled up by 200% (standard boss is 25, 200% of 25 is 50)
+        } else if (b.isBoss) {
+          hitboxRadius = 25;
+        }
+        const intersect = rayCircleIntersection(shooterX, shooterY, hitEndpointX, hitEndpointY, b.x, b.y, hitboxRadius);
         if (intersect && intersect.dist < closestDist) {
           closestDist = intersect.dist;
           closestHit = intersect;
@@ -1967,7 +1987,13 @@ function executeShoot(mapId, shooterX, shooterY, angle, weaponType, sourceId, is
     raid.bots.forEach((b) => {
       if (b.id === sourceId) return;
       if (b.health <= 0) return;
-      const intersect = rayCircleIntersection(shooterX, shooterY, hitEndpointX, hitEndpointY, b.x, b.y, 20);
+      let hitboxRadius = 20;
+      if (b.name === 'BOSS-洪偉能') {
+        hitboxRadius = 50; // scaled up by 200% (standard boss is 25, 200% of 25 is 50)
+      } else if (b.isBoss) {
+        hitboxRadius = 25;
+      }
+      const intersect = rayCircleIntersection(shooterX, shooterY, hitEndpointX, hitEndpointY, b.x, b.y, hitboxRadius);
       if (intersect && intersect.dist < closestDist) {
         closestDist = intersect.dist;
         closestHit = intersect;
@@ -2059,7 +2085,8 @@ function applyDamage(mapId, target, targetType, baseDamage, sourceId) {
     }
 
     if (armorBroken || helmetBroken) {
-      p.socket.emit('unequip_success', { equipped: p.equipped });
+      recalculatePlayerStats(p);
+      p.socket.emit('unequip_success', { equipped: p.equipped, maxHealth: p.maxHealth });
       if (armorBroken && helmetBroken) {
         p.socket.emit('error_msg', { message: '你的防彈衣與頭盔皆已損壞消失！' });
       } else if (armorBroken) {

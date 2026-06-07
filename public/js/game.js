@@ -145,6 +145,64 @@ let activeBullets = [];
 let bloodParticles = [];
 let machineGunInterval = null;
 
+// Preload character sprites
+const playerRightUp = new Image();
+playerRightUp.src = '/assets/player-right-up.png';
+const playerRightDown = new Image();
+playerRightDown.src = '/assets/player-right-down.png';
+const playerLeftUp = new Image();
+playerLeftUp.src = '/assets/player-left-up.png';
+const playerLeftDown = new Image();
+playerLeftDown.src = '/assets/player-left-down.png';
+
+const botRightUp = new Image();
+botRightUp.src = '/assets/bot-right-up.png';
+const botRightDown = new Image();
+botRightDown.src = '/assets/bot-right-down.png';
+const botLeftUp = new Image();
+botLeftUp.src = '/assets/bot-left-up.png';
+const botLeftDown = new Image();
+botLeftDown.src = '/assets/bot-left-down.png';
+
+const rifleRight = new Image();
+rifleRight.src = '/assets/rifle-right.png';
+const rifleLeft = new Image();
+rifleLeft.src = '/assets/rifle-left.png';
+
+const pistolRight = new Image();
+pistolRight.src = '/assets/pistol-right.png';
+const pistolLeft = new Image();
+pistolLeft.src = '/assets/pistol-left.png';
+
+const shotgunRight = new Image();
+shotgunRight.src = '/assets/shotgun-right.png';
+const shotgunLeft = new Image();
+shotgunLeft.src = '/assets/shotgun-left.png';
+
+const machine_gunRight = new Image();
+machine_gunRight.src = '/assets/machine_gun-right.png';
+const machine_gunLeft = new Image();
+machine_gunLeft.src = '/assets/machine_gun-left.png';
+
+const botSprite = new Image();
+botSprite.src = '/assets/bot.png';
+const bossSprite = new Image();
+bossSprite.src = '/assets/boss.png';
+
+const boss1RightUp = new Image();
+boss1RightUp.src = '/assets/boss1-right-up.png';
+const boss1Right = new Image();
+boss1Right.src = '/assets/boss1-right.png';
+const boss1RightDown = new Image();
+boss1RightDown.src = '/assets/boss1-right-down.png';
+
+const boss2RightUp = new Image();
+boss2RightUp.src = '/assets/boss2-right-up.png';
+const boss2Right = new Image();
+boss2Right.src = '/assets/boss2-right.png';
+const boss2RightDown = new Image();
+boss2RightDown.src = '/assets/boss2-right-down.png';
+
 // Drag and Drop Globals
 let draggedItem = null; // { itemRef, originSlot, originGridId }
 let draggedElement = null;
@@ -1566,18 +1624,83 @@ document.getElementById('ctx-equip').addEventListener('click', () => {
   }
 
   if (targetSlot) {
-    if (contextActiveLocation === 'stash') {
-      currentUser.stash = currentUser.stash.filter(it => it.id !== contextActiveItem.id);
-    } else if (contextActiveLocation === 'bag') {
-      if (currentUser.equipped.backpack) {
+    const oldItem = currentUser.equipped[targetSlot];
+    if (oldItem && oldItem.type !== null) {
+      // Slot is occupied, we must swap
+      if (contextActiveLocation === 'stash') {
+        // Temporarily remove new item from stash to free its grid space
+        currentUser.stash = currentUser.stash.filter(it => it.id !== contextActiveItem.id);
+        const oldInfo = ITEMS[oldItem.type];
+        const space = findFreeStashSpace(oldInfo.width, oldInfo.height);
+        if (space) {
+          currentUser.stash.push({
+            id: oldItem.id,
+            type: oldItem.type,
+            x: space.x,
+            y: space.y,
+            count: oldItem.count,
+            durability: oldItem.durability,
+            maxDurability: oldItem.maxDurability,
+            rarity: oldItem.rarity || 'white',
+            ammoCount: oldItem.ammoCount
+          });
+          currentUser.equipped[targetSlot] = contextActiveItem;
+          saveLobbyData();
+          renderStash();
+          renderLobbyBackpack();
+          renderEquipped();
+          showAnnouncement('已成功替換並裝備 ' + info.name, 'success');
+        } else {
+          // Restore the new item to stash
+          currentUser.stash.push(contextActiveItem);
+          showAnnouncement('倉庫空間不足，無法替換物品！', 'error');
+        }
+      } else if (contextActiveLocation === 'bag') {
+        if (!currentUser.equipped.backpack) return;
+        // Temporarily remove new item from backpack to free its space
         currentUser.equipped.backpack.items = currentUser.equipped.backpack.items.filter(it => it.id !== contextActiveItem.id);
+        const oldInfo = ITEMS[oldItem.type];
+        const space = findFreeLobbyBagSpace(oldInfo.width, oldInfo.height);
+        if (space) {
+          currentUser.equipped.backpack.items.push({
+            id: oldItem.id,
+            type: oldItem.type,
+            x: space.x,
+            y: space.y,
+            count: oldItem.count,
+            durability: oldItem.durability,
+            maxDurability: oldItem.maxDurability,
+            rarity: oldItem.rarity || 'white',
+            ammoCount: oldItem.ammoCount
+          });
+          currentUser.equipped[targetSlot] = contextActiveItem;
+          saveLobbyData();
+          renderStash();
+          renderLobbyBackpack();
+          renderEquipped();
+          showAnnouncement('已成功替換並裝備 ' + info.name, 'success');
+        } else {
+          // Restore the new item to backpack
+          currentUser.equipped.backpack.items.push(contextActiveItem);
+          showAnnouncement('背包空間不足，無法替換物品！', 'error');
+        }
       }
+    } else {
+      // Slot is empty, just equip
+      if (contextActiveLocation === 'stash') {
+        currentUser.stash = currentUser.stash.filter(it => it.id !== contextActiveItem.id);
+      } else if (contextActiveLocation === 'bag') {
+        if (currentUser.equipped.backpack) {
+          currentUser.equipped.backpack.items = currentUser.equipped.backpack.items.filter(it => it.id !== contextActiveItem.id);
+        }
+      }
+      currentUser.equipped[targetSlot] = contextActiveItem;
+      saveLobbyData();
+      renderStash();
+      renderLobbyBackpack();
+      renderEquipped();
+      showAnnouncement('已裝備 ' + info.name, 'success');
     }
-    currentUser.equipped[targetSlot] = contextActiveItem;
-    saveLobbyData();
-    renderStash();
-    renderLobbyBackpack();
-    renderEquipped();
   } else {
     showAnnouncement('沒有合適的空裝備欄位！', 'error');
   }
@@ -2510,6 +2633,7 @@ function initSocketConnection() {
         existing.maxHealth = servEnt.maxHealth;
         existing.reloading = servEnt.reloading;
         existing.usingMed = servEnt.usingMed;
+        existing.weaponType = servEnt.weaponType;
       }
     });
 
@@ -3103,11 +3227,50 @@ function renderLoop() {
 
   // D. Draw other Entities (Players & Bots)
   entities.forEach(ent => {
-    drawCharacter(ent.x, ent.y, ent.angle, ent.username || ent.name, ent.health, ent.maxHealth, ent.type === 'bot');
+    if (ent.name === 'BOSS-洪偉能') {
+      // Draw red laser pointer auxiliary line
+      const laserMaxLen = 800;
+      let laserEndX = ent.x;
+      let laserEndY = ent.y;
+      
+      for (let d = 0; d < laserMaxLen; d += 8) {
+        const tx = ent.x + Math.cos(ent.angle) * d;
+        const ty = ent.y + Math.sin(ent.angle) * d;
+        
+        const cellX = Math.floor(tx / TILE_SIZE);
+        const cellY = Math.floor(ty / TILE_SIZE);
+        
+        if (cellX < 0 || cellX >= currentMapSize || cellY < 0 || cellY >= currentMapSize) {
+          laserEndX = tx;
+          laserEndY = ty;
+          break;
+        }
+        
+        if (mapGrid[cellY] && mapGrid[cellY][cellX] === 1) {
+          laserEndX = tx;
+          laserEndY = ty;
+          break;
+        }
+        laserEndX = tx;
+        laserEndY = ty;
+      }
+      
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 0, 0, 0.45)';
+      ctx.lineWidth = 2.5;
+      ctx.shadowColor = '#ff0000';
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.moveTo(ent.x, ent.y);
+      ctx.lineTo(laserEndX, laserEndY);
+      ctx.stroke();
+      ctx.restore();
+    }
+    drawCharacter(ent.x, ent.y, ent.angle, ent.username || ent.name, ent.health, ent.maxHealth, ent.type === 'bot', false, ent.weaponType);
   });
 
   // E. Draw local player
-  drawCharacter(localPlayer.x, localPlayer.y, localPlayer.angle, currentUser.username, localPlayer.health, localPlayer.maxHealth, false, true);
+  drawCharacter(localPlayer.x, localPlayer.y, localPlayer.angle, currentUser.username, localPlayer.health, localPlayer.maxHealth, false, true, localPlayer.weaponType);
 
   // F. Draw Blood splash and Sparks particle effects
   bloodParticles.forEach((p, idx) => {
@@ -3178,12 +3341,15 @@ function renderLoop() {
 }
 
 // Character render helper
-function drawCharacter(x, y, angle, label, health, maxHealth, isBot, isLocal = false) {
+function drawCharacter(x, y, angle, label, health, maxHealth, isBot, isLocal = false, weaponType = null) {
   ctx.save();
   ctx.translate(x, y);
 
   const isBoss = label && label.startsWith('BOSS-');
-  const sizeMult = isBoss ? 1.25 : 1.0;
+  let sizeMult = isBoss ? 1.25 : 1.0;
+  if (label && (label.includes('洪偉能') || label.includes('boss2'))) {
+    sizeMult = 2.5; // Scale up BOSS-洪偉能 by 200% (standard boss is 1.25)
+  }
   const radius = 20 * sizeMult;
 
   // Floating text label
@@ -3200,23 +3366,131 @@ function drawCharacter(x, y, angle, label, health, maxHealth, isBot, isLocal = f
   ctx.fillStyle = health < (maxHealth * 0.3) ? '#ff3b30' : (isBoss ? '#ffaa00' : '#00ff88');
   ctx.fillRect(-barW/2, -26 * sizeMult, barW * (health / maxHealth), barH);
 
-  // Outer circles body shapes (crimson-dark with golden border for Boss)
-  ctx.fillStyle = isLocal ? '#0d9488' : (isBoss ? '#7a1a2b' : (isBot ? '#dc2626' : '#2563eb'));
-  ctx.strokeStyle = isBoss ? '#ffaa00' : '#ffffff';
-  ctx.lineWidth = isBoss ? 3.5 : 2.5;
-  ctx.beginPath();
-  ctx.arc(0, 0, radius, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
+  const size = radius * 2;
+  if (!isBoss) {
+    // Render player or normal bot with 4-directional body and 2-directional weapon logic
+    const cosVal = Math.cos(angle);
+    const sinVal = Math.sin(angle);
+    let bodyImg = playerRightUp;
+    
+    if (isBot) {
+      // Use bot directional body sprites
+      if (cosVal >= 0 && sinVal <= 0) bodyImg = botRightUp;
+      else if (cosVal >= 0 && sinVal > 0) bodyImg = botRightDown;
+      else if (cosVal < 0 && sinVal <= 0) bodyImg = botLeftUp;
+      else if (cosVal < 0 && sinVal > 0) bodyImg = botLeftDown;
+    } else {
+      // Use player directional body sprites
+      if (cosVal >= 0 && sinVal <= 0) bodyImg = playerRightUp;
+      else if (cosVal >= 0 && sinVal > 0) bodyImg = playerRightDown;
+      else if (cosVal < 0 && sinVal <= 0) bodyImg = playerLeftUp;
+      else if (cosVal < 0 && sinVal > 0) bodyImg = playerLeftDown;
+    }
 
-  // Facing barrel direction line
-  ctx.rotate(angle);
-  ctx.strokeStyle = isBoss ? '#ffaa00' : '#ffffff';
-  ctx.lineWidth = isBoss ? 6 : 5;
-  ctx.beginPath();
-  ctx.moveTo(10 * sizeMult, 0);
-  ctx.lineTo(26 * sizeMult, 0); // barrel length
-  ctx.stroke();
+    // 1. Draw Body upright (unrotated)
+    ctx.drawImage(bodyImg, -size/2, -size/2, size, size);
+
+    // 2. Draw Weapon rotated based on aiming direction
+    if (weaponType) {
+      let weaponRightImg = null;
+      let weaponLeftImg = null;
+      
+      if (weaponType === 'pistol' || weaponType === 'pistol_infinite') {
+        weaponRightImg = pistolRight;
+        weaponLeftImg = pistolLeft;
+      } else if (weaponType === 'rifle') {
+        weaponRightImg = rifleRight;
+        weaponLeftImg = rifleLeft;
+      } else if (weaponType === 'shotgun') {
+        weaponRightImg = shotgunRight;
+        weaponLeftImg = shotgunLeft;
+      } else if (weaponType === 'machine_gun') {
+        weaponRightImg = machine_gunRight;
+        weaponLeftImg = machine_gunLeft;
+      }
+
+      if (weaponRightImg && weaponLeftImg) {
+        let deg = angle * 180 / Math.PI;
+        let degUpZero = deg + 90;
+        if (degUpZero < 0) degUpZero += 360;
+        if (degUpZero >= 360) degUpZero -= 360;
+
+        // Scale weapon size down by 50% for pistols
+        let drawW = size;
+        let drawH = size;
+        if (weaponType === 'pistol' || weaponType === 'pistol_infinite') {
+          drawW = size * 0.5;
+          drawH = size * 0.5;
+        }
+
+        ctx.save();
+        if (degUpZero >= 0 && degUpZero <= 180) {
+          // Right hemisphere -> use weaponRightImg, rotate by angle
+          ctx.rotate(angle);
+          ctx.translate(12, 0); // Offset forward by half body length
+          ctx.drawImage(weaponRightImg, -drawW/2, -drawH/2, drawW, drawH);
+        } else {
+          // Left hemisphere -> use weaponLeftImg, rotate by angle - Math.PI
+          ctx.rotate(angle - Math.PI);
+          ctx.translate(-12, 0); // Offset forward by half body length (negative since rotated angle - PI)
+          ctx.drawImage(weaponLeftImg, -drawW/2, -drawH/2, drawW, drawH);
+        }
+        ctx.restore();
+      }
+    }
+  } else {
+    // Render bosses (BOSS-潘誼, BOSS-洪偉能) with 3 directional sprites flipped for left hemisphere, and shift forward
+    let deg = angle * 180 / Math.PI;
+    while (deg < -180) deg += 360;
+    while (deg > 180) deg -= 360;
+
+    let isLeft = false;
+    let checkDeg = deg;
+    if (deg < -90 || deg > 90) {
+      isLeft = true;
+      if (deg > 90) {
+        checkDeg = 180 - deg;
+      } else {
+        checkDeg = -180 - deg;
+      }
+    }
+
+    let suffix = 'Right';
+    if (checkDeg >= -90 && checkDeg < -30) {
+      suffix = 'RightUp';
+    } else if (checkDeg >= -30 && checkDeg <= 30) {
+      suffix = 'Right';
+    } else if (checkDeg > 30 && checkDeg <= 90) {
+      suffix = 'RightDown';
+    }
+
+    let bossPrefix = 'boss1';
+    if (label && (label.includes('洪偉能') || label.includes('boss2'))) {
+      bossPrefix = 'boss2';
+    }
+
+    let bossImg = bossSprite; // fallback
+    if (bossPrefix === 'boss1') {
+      if (suffix === 'RightUp') bossImg = boss1RightUp;
+      else if (suffix === 'RightDown') bossImg = boss1RightDown;
+      else bossImg = boss1Right;
+    } else {
+      if (suffix === 'RightUp') bossImg = boss2RightUp;
+      else if (suffix === 'RightDown') bossImg = boss2RightDown;
+      else bossImg = boss2Right;
+    }
+
+    ctx.save();
+    // Shift boss image forward towards the aiming direction (half body length)
+    const offsetDist = 12 * sizeMult;
+    ctx.translate(Math.cos(angle) * offsetDist, Math.sin(angle) * offsetDist);
+
+    if (isLeft) {
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(bossImg, -size/2, -size/2, size, size);
+    ctx.restore();
+  }
 
   ctx.restore();
 }
