@@ -451,27 +451,73 @@ document.getElementById('btn-bankruptcy').addEventListener('click', async () => 
   }
 });
 
-// Leaderboard Loading
+// Leaderboard Loading & Category Selection
+let cachedLeaderboardData = null;
+
+function renderLeaderboardCategory(category) {
+  if (!cachedLeaderboardData) return;
+
+  const header = document.getElementById('leaderboard-value-header');
+  const body = document.getElementById('leaderboard-body');
+  body.innerHTML = '';
+
+  const headersMap = {
+    netWorth: '總資產',
+    deaths: '死亡次數',
+    extractions: '安全撤離次數',
+    fengshen: '最強神裝',
+    level: '等級 (XP)'
+  };
+  header.textContent = headersMap[category] || '數值';
+
+  document.querySelectorAll('.leaderboard-tab-btn').forEach(btn => {
+    if (btn.getAttribute('data-category') === category) {
+      btn.classList.add('active');
+    } else {
+      btn.classList.remove('active');
+    }
+  });
+
+  const list = cachedLeaderboardData[category] || [];
+  list.forEach((row, index) => {
+    const tr = document.createElement('tr');
+    
+    let valStyle = '';
+    if (category === 'netWorth' || category === 'fengshen') {
+      valStyle = 'color: #00ff88; font-weight: 600;';
+    } else if (category === 'deaths') {
+      valStyle = 'color: #ff3b30; font-weight: 600;';
+    } else if (category === 'extractions') {
+      valStyle = 'color: #ffaa00; font-weight: 600;';
+    } else if (category === 'level') {
+      valStyle = 'color: #00e5ff; font-weight: 600;';
+    }
+
+    tr.innerHTML = `
+      <td class="rank-num">${index + 1}</td>
+      <td>${row.username}</td>
+      <td style="${valStyle}">${row.formattedValue}</td>
+    `;
+    body.appendChild(tr);
+  });
+}
+
 document.getElementById('btn-leaderboard').addEventListener('click', async () => {
   try {
     const res = await fetch('/api/leaderboard');
-    const list = await res.json();
-    const body = document.getElementById('leaderboard-body');
-    body.innerHTML = '';
-    list.forEach((user, index) => {
-      const tr = document.createElement('tr');
-      tr.innerHTML = `
-        <td class="rank-num">${index + 1}</td>
-        <td>${user.username}</td>
-        <td>LV ${user.level}</td>
-        <td class="rank-cash">$${user.cash.toLocaleString()}</td>
-      `;
-      body.appendChild(tr);
-    });
+    cachedLeaderboardData = await res.json();
+    renderLeaderboardCategory('netWorth');
     document.getElementById('leaderboard-modal').classList.remove('hidden');
   } catch (err) {
     showAnnouncement('加載排行榜失敗', 'error');
   }
+});
+
+document.querySelectorAll('.leaderboard-tab-btn').forEach(btn => {
+  btn.addEventListener('click', (e) => {
+    const category = e.target.getAttribute('data-category');
+    renderLeaderboardCategory(category);
+  });
 });
 
 document.getElementById('btn-close-leaderboard').addEventListener('click', () => {

@@ -442,8 +442,113 @@ app.post('/api/profile', (req, res) => {
 
 app.get('/api/leaderboard', (req, res) => {
   try {
-    const list = selectLeaderboard.all();
-    res.json(list);
+    const users = db.prepare('SELECT id, username, cash, level, xp, stash_json, equipped_json, deaths, extractions FROM users').all();
+
+    // 1. Net Worth (財富榜)
+    const netWorthList = users.map(u => {
+      let stash = [];
+      let equipped = {};
+      try { stash = JSON.parse(u.stash_json || '[]'); } catch(e){}
+      try { equipped = JSON.parse(u.equipped_json || '{}'); } catch(e){}
+      const value = calculateTotalValue(stash, equipped, u.cash);
+      return {
+        username: u.username,
+        value: value,
+        formattedValue: '$' + value.toLocaleString()
+      };
+    }).sort((a, b) => b.value - a.value).slice(0, 10);
+
+    // 2. Deaths (死亡次數榜)
+    const deathsList = users.map(u => ({
+      username: u.username,
+      value: u.deaths || 0,
+      formattedValue: (u.deaths || 0) + ' 次'
+    })).sort((a, b) => b.value - a.value).slice(0, 10);
+
+    // 3. Extractions (安全撤離榜)
+    const extractionsList = users.map(u => ({
+      username: u.username,
+      value: u.extractions || 0,
+      formattedValue: (u.extractions || 0) + ' 次'
+    })).sort((a, b) => b.value - a.value).slice(0, 10);
+
+    // 4. Level (等級榜)
+    const levelList = users.map(u => ({
+      username: u.username,
+      level: u.level || 1,
+      xp: u.xp || 0,
+      formattedValue: `Lv.${u.level || 1} (${u.xp || 0} XP)`
+    })).sort((a, b) => {
+      if (b.level !== a.level) return b.level - a.level;
+      return b.xp - a.xp;
+    }).slice(0, 10);
+
+    // 5. Fengshen (封神榜)
+    const rarityRanks = { red: 6, gold: 5, purple: 4, blue: 3, green: 2, white: 1 };
+    const rarityNames = { red: '紅', gold: '金', purple: '紫', blue: '藍', green: '綠', white: '白' };
+    const itemsList = [];
+
+    users.forEach(u => {
+      let stash = [];
+      let equipped = {};
+      try { stash = JSON.parse(u.stash_json || '[]'); } catch(e){}
+      try { equipped = JSON.parse(u.equipped_json || '{}'); } catch(e){}
+
+      const processItem = (item) => {
+        if (!item || item.type === null || item.type === undefined) return;
+        if (item.type === 'pistol_infinite') return; // Exclude starter infinite pistol
+        const stats = getItemStats(item);
+        if (!stats) return;
+        
+        // Filter to only include equipment-type items
+        const isEquipType = ['weapon', 'armor', 'helmet', 'backpack', 'accessory'].includes(stats.type);
+        if (!isEquipType) return;
+
+        const r = stats.rarity || 'white';
+        itemsList.push({
+          username: u.username,
+          itemName: stats.name,
+          rarity: r,
+          rarityName: rarityNames[r] || '白',
+          price: stats.price || 0,
+          rarityRank: rarityRanks[r] || 1
+        });
+      };
+
+      // Scan stash
+      stash.forEach(processItem);
+
+      // Scan equipped slots
+      const slots = ['helmet', 'armor', 'weapon', 'backpack', 'pocket1', 'pocket2', 'ammo', 'quick1', 'quick2', 'quick3', 'quick4', 'quick5', 'accessory'];
+      slots.forEach(slot => {
+        const item = equipped[slot];
+        if (item) {
+          processItem(item);
+          // If backpack, process inner items
+          if (slot === 'backpack' && Array.isArray(item.items)) {
+            item.items.forEach(processItem);
+          }
+        }
+      });
+    });
+
+    // Sort itemsList: Rarity Rank DESC, Price DESC
+    const fengshenList = itemsList.sort((a, b) => {
+      if (b.rarityRank !== a.rarityRank) return b.rarityRank - a.rarityRank;
+      return b.price - a.price;
+    }).slice(0, 10).map(item => ({
+      username: item.username,
+      value: item.rarityRank * 1000000 + item.price,
+      formattedValue: `${item.itemName}(${item.rarityName}) - $${item.price.toLocaleString()}`
+    }));
+
+    res.json({
+      netWorth: netWorthList,
+      deaths: deathsList,
+      extractions: extractionsList,
+      level: levelList,
+      fengshen: fengshenList
+    });
   } catch (err) {
     res.status(500).json({ error: '排行榜加載錯誤：' + err.message });
   }
@@ -2268,6 +2373,7 @@ function handlePlayerDeath(mapId, socketId, p, killerId) {
       1,      // deployed_after_relief = 1
       p.userId
     );
+    db.prepare('UPDATE users SET deaths = deaths + 1 WHERE id = ?').run(p.userId);
   } catch (err) {
     console.error('Error updating player death DB:', err.message);
   }
@@ -2468,6 +2574,7 @@ function handleExtraction(mapId, socketId, p) {
       1,          // deployed_after_relief = 1
       p.userId
     );
+    db.prepare('UPDATE users SET extractions = extractions + 1 WHERE id = ?').run(p.userId);
     if (questsChanged) {
       db.prepare('UPDATE users SET quests_json = ? WHERE id = ?').run(
         JSON.stringify(p.quests),

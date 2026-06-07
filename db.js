@@ -25,7 +25,9 @@ db.exec(`
     quests_json TEXT,
     quests_last_reset TEXT,
     cheat_card_purchases INTEGER DEFAULT 0,
-    epitaph TEXT DEFAULT ''
+    epitaph TEXT DEFAULT '',
+    deaths INTEGER DEFAULT 0,
+    extractions INTEGER DEFAULT 0
   )
 `);
 
@@ -37,7 +39,9 @@ const migrations = [
   "ALTER TABLE users ADD COLUMN quests_last_reset TEXT;",
   "ALTER TABLE users ADD COLUMN cheat_card_purchases INTEGER DEFAULT 0;",
   "ALTER TABLE users ADD COLUMN unlocked_stash_cells INTEGER DEFAULT 40;",
-  "ALTER TABLE users ADD COLUMN epitaph TEXT DEFAULT '';"
+  "ALTER TABLE users ADD COLUMN epitaph TEXT DEFAULT '';",
+  "ALTER TABLE users ADD COLUMN deaths INTEGER DEFAULT 0;",
+  "ALTER TABLE users ADD COLUMN extractions INTEGER DEFAULT 0;"
 ];
 
 migrations.forEach(query => {

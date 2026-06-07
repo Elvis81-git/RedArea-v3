@@ -494,19 +494,26 @@
        7. GLOBAL LEADERBOARD MODAL
        ========================================== -->
   <div id="leaderboard-modal" class="leaderboard-modal hidden">
-    <div class="leaderboard-card">
+    <div class="leaderboard-card" style="width: 650px; max-width: 90vw;">
       <div class="section-header">
-        <span>紅區全球財富排行榜 (TOP 10)</span>
+        <span id="leaderboard-title">紅區全球排行榜 (TOP 10)</span>
         <button id="btn-close-leaderboard" class="btn-secondary" style="padding: 4px 10px;">關閉</button>
+      </div>
+
+      <div class="leaderboard-tabs">
+        <button id="tab-networth" class="leaderboard-tab-btn active" data-category="netWorth">財富榜</button>
+        <button id="tab-deaths" class="leaderboard-tab-btn" data-category="deaths">死亡次數榜</button>
+        <button id="tab-extractions" class="leaderboard-tab-btn" data-category="extractions">安全撤離榜</button>
+        <button id="tab-fengshen" class="leaderboard-tab-btn" data-category="fengshen">封神榜</button>
+        <button id="tab-level" class="leaderboard-tab-btn" data-category="level">等級榜</button>
       </div>
 
       <table class="leaderboard-table">
         <thead>
           <tr>
-            <th>名次</th>
-            <th>玩家帳號</th>
-            <th>等級</th>
-            <th>美金餘額</th>
+            <th style="width: 15%;">名次</th>
+            <th style="width: 35%;">玩家帳號</th>
+            <th id="leaderboard-value-header" style="width: 50%;">總資產</th>
           </tr>
         </thead>
         <tbody id="leaderboard-body">
