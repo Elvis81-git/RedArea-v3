@@ -29,7 +29,22 @@ function getItemStats(item) {
   const baseInfo = ITEMS[item.type];
   if (!baseInfo) return null;
 
-  const stats = { ...baseInfo, rarity: item.rarity || 'white' };
+  let rarity = item.rarity || 'white';
+  if (item.type === 'amulet_guangong') rarity = 'red';
+  else if (item.type === 'amulet_jesus') rarity = 'gold';
+  else if (item.type === 'amulet_mazu') rarity = 'purple';
+  else if (item.type === 'amulet_guanyin') rarity = 'blue';
+  else if (item.type === 'amulet_ganesha') rarity = 'green';
+
+  try {
+    if (item.type === 'amulet_guangong') item.rarity = 'red';
+    else if (item.type === 'amulet_jesus') item.rarity = 'gold';
+    else if (item.type === 'amulet_mazu') item.rarity = 'purple';
+    else if (item.type === 'amulet_guanyin') item.rarity = 'blue';
+    else if (item.type === 'amulet_ganesha') item.rarity = 'green';
+  } catch(e) {}
+
+  const stats = { ...baseInfo, rarity: rarity };
   
   const rarityFactors = {
     white: { price: 1.0, stat: 1.0 },
@@ -105,6 +120,34 @@ function getItemStats(item) {
   }
 
   return stats;
+}
+
+function sanitizeInventoryRarities(stash, equipped) {
+  const enforce = (item) => {
+    if (!item || item.type === null || item.type === undefined) return;
+    if (item.type === 'amulet_guangong') item.rarity = 'red';
+    else if (item.type === 'amulet_jesus') item.rarity = 'gold';
+    else if (item.type === 'amulet_mazu') item.rarity = 'purple';
+    else if (item.type === 'amulet_guanyin') item.rarity = 'blue';
+    else if (item.type === 'amulet_ganesha') item.rarity = 'green';
+  };
+
+  if (Array.isArray(stash)) {
+    stash.forEach(enforce);
+  }
+
+  if (equipped) {
+    const slots = ['helmet', 'armor', 'weapon', 'backpack', 'pocket1', 'pocket2', 'ammo', 'quick1', 'quick2', 'quick3', 'quick4', 'quick5', 'accessory'];
+    slots.forEach(slot => {
+      const item = equipped[slot];
+      if (item) {
+        enforce(item);
+        if (slot === 'backpack' && Array.isArray(item.items)) {
+          item.items.forEach(enforce);
+        }
+      }
+    });
+  }
 }
 
 // Visual durability bar helper for items
@@ -322,6 +365,7 @@ btnAuthSubmit.addEventListener('click', async () => {
     } else {
       // Login successful, load lobby
       currentUser = data;
+      sanitizeInventoryRarities(currentUser.stash, currentUser.equipped);
       initSocketConnection();
       loadLobbyUI();
       showScreen('lobby-screen');
@@ -483,8 +527,12 @@ function renderLeaderboardCategory(category) {
     const tr = document.createElement('tr');
     
     let valStyle = '';
-    if (category === 'netWorth' || category === 'fengshen') {
+    let valClass = '';
+    if (category === 'netWorth') {
       valStyle = 'color: #00ff88; font-weight: 600;';
+    } else if (category === 'fengshen') {
+      valClass = `rarity-text-${row.rarity || 'white'}`;
+      valStyle = 'font-weight: 600;';
     } else if (category === 'deaths') {
       valStyle = 'color: #ff3b30; font-weight: 600;';
     } else if (category === 'extractions') {
@@ -496,7 +544,7 @@ function renderLeaderboardCategory(category) {
     tr.innerHTML = `
       <td class="rank-num">${index + 1}</td>
       <td>${row.username}</td>
-      <td style="${valStyle}">${row.formattedValue}</td>
+      <td class="${valClass}" style="${valStyle}">${row.formattedValue}</td>
     `;
     body.appendChild(tr);
   });
@@ -861,7 +909,9 @@ function handleDragStart(e, item, originSlot, originGridId) {
   const itemEl = e.target.closest('.grid-item') || e.target;
   draggedItem = { itemRef: item, originSlot, originGridId };
   draggedElement = itemEl;
-  itemEl.classList.add('dragging');
+  setTimeout(() => {
+    itemEl.classList.add('dragging');
+  }, 0);
 
   // Compute offset clicked cells relative to item top-left corner
   const rect = itemEl.getBoundingClientRect();
@@ -918,7 +968,7 @@ if (lobbyBagGrid) {
     handleGridDragOver(e, lobbyBagGrid, dims.cols, dims.rows);
   });
   lobbyBagGrid.addEventListener('dragleave', removeDragHighlight);
-  lobbyBagGrid.addEventListener('drop', (e) => handleGridDrop(e, lobbyBagGrid, 'backpack'));
+  lobbyBagGrid.addEventListener('drop', (e) => handleGridDrop(e, lobbyBagGrid, 'bag'));
 }
 
 // Configure equipped drops
@@ -1082,11 +1132,9 @@ function handleGridDrop(e, grid, destLocation) {
   // Remove from origin location
   const origin = draggedItem.originSlot;
   const itemData = {
-    id: draggedItem.itemRef.id,
-    type: draggedItem.itemRef.type,
+    ...draggedItem.itemRef,
     x: x,
-    y: y,
-    count: draggedItem.itemRef.count
+    y: y
   };
 
   if (origin === 'stash') {
@@ -1214,11 +1262,9 @@ function handleSlotDrop(e, slot) {
       if (space) {
         currentUser.stash = tempStash;
         currentUser.stash.push({
-          id: oldItem.id,
-          type: oldItem.type,
+          ...oldItem,
           x: space.x,
-          y: space.y,
-          count: oldItem.count
+          y: space.y
         });
         currentUser.equipped[slotType] = draggedItem.itemRef;
       } else {
@@ -1236,11 +1282,9 @@ function handleSlotDrop(e, slot) {
       if (space) {
         currentUser.equipped.backpack.items = tempBagItems;
         currentUser.equipped.backpack.items.push({
-          id: oldItem.id,
-          type: oldItem.type,
+          ...oldItem,
           x: space.x,
-          y: space.y,
-          count: oldItem.count
+          y: space.y
         });
         currentUser.equipped[slotType] = draggedItem.itemRef;
       } else {
@@ -1276,6 +1320,7 @@ function handleSlotDrop(e, slot) {
 // Save Lobby state via WebSocket API
 function saveLobbyData() {
   if (socket) {
+    sanitizeInventoryRarities(currentUser.stash, currentUser.equipped);
     socket.emit('save_lobby_data', {
       userId: currentUser.id,
       stash: currentUser.stash,
@@ -1779,11 +1824,9 @@ function equipToQuickSlot(targetSlot) {
       const space = findFreeStashSpace(oldInfo.width, oldInfo.height);
       if (space) {
         currentUser.stash.push({
-          id: oldItem.id,
-          type: oldItem.type,
+          ...oldItem,
           x: space.x,
-          y: space.y,
-          count: oldItem.count
+          y: space.y
         });
         currentUser.equipped[targetSlot] = item;
         saveLobbyData();
@@ -1802,11 +1845,9 @@ function equipToQuickSlot(targetSlot) {
       const space = findFreeLobbyBagSpace(oldInfo.width, oldInfo.height);
       if (space) {
         currentUser.equipped.backpack.items.push({
-          id: oldItem.id,
-          type: oldItem.type,
+          ...oldItem,
           x: space.x,
-          y: space.y,
-          count: oldItem.count
+          y: space.y
         });
         currentUser.equipped[targetSlot] = item;
         saveLobbyData();
@@ -1852,11 +1893,9 @@ document.getElementById('ctx-unequip').addEventListener('click', () => {
   if (space) {
     currentUser.equipped[contextActiveLocation] = null;
     currentUser.stash.push({
-      id: contextActiveItem.id,
-      type: contextActiveItem.type,
+      ...contextActiveItem,
       x: space.x,
-      y: space.y,
-      count: contextActiveItem.count
+      y: space.y
     });
     saveLobbyData();
     renderStash();
@@ -1877,11 +1916,9 @@ document.getElementById('ctx-unequip').addEventListener('click', () => {
       currentUser.equipped.backpack.items = [];
     }
     currentUser.equipped.backpack.items.push({
-      id: contextActiveItem.id,
-      type: contextActiveItem.type,
+      ...contextActiveItem,
       x: space.x,
-      y: space.y,
-      count: contextActiveItem.count
+      y: space.y
     });
     saveLobbyData();
     renderStash();
@@ -1932,11 +1969,9 @@ document.getElementById('ctx-transfer-to-stash').addEventListener('click', () =>
     }
     // 加入倉庫
     currentUser.stash.push({
-      id: contextActiveItem.id,
-      type: contextActiveItem.type,
+      ...contextActiveItem,
       x: space.x,
-      y: space.y,
-      count: contextActiveItem.count
+      y: space.y
     });
 
     saveLobbyData();
@@ -1967,11 +2002,9 @@ document.getElementById('ctx-transfer-to-bag').addEventListener('click', () => {
       currentUser.equipped.backpack.items = [];
     }
     currentUser.equipped.backpack.items.push({
-      id: contextActiveItem.id,
-      type: contextActiveItem.type,
+      ...contextActiveItem,
       x: space.x,
-      y: space.y,
-      count: contextActiveItem.count
+      y: space.y
     });
 
     saveLobbyData();
@@ -3006,6 +3039,7 @@ async function loadLobbyProfile() {
     const data = await res.json();
     if (res.ok) {
       currentUser = data;
+      sanitizeInventoryRarities(currentUser.stash, currentUser.equipped);
       loadLobbyUI();
       checkEpitaph();
     }
@@ -3751,8 +3785,19 @@ function createRaidSlotItemElement(item, slotElement, slotName) {
   div.style.width = '95%';
   div.style.height = '95%';
 
+  const rarity = item.rarity || 'white';
+  div.classList.add(`rarity-border-${rarity}`);
+
+  const rarityLabel = {
+    white: '',
+    green: ' (綠)',
+    blue: ' (藍)',
+    gold: ' (金)',
+    red: ' (紅)'
+  }[rarity];
+
   div.innerHTML = `
-    <span class="item-name">${info.name}</span>
+    <span class="item-name rarity-text-${rarity}">${info.name}${rarityLabel}</span>
     ${item.count > 1 ? `<span class="item-count">${item.count}</span>` : ''}
     ${getDurabilityBarHTML(item)}
   `;
@@ -3761,7 +3806,9 @@ function createRaidSlotItemElement(item, slotElement, slotName) {
     draggedItem = { itemRef: item, originSlot: slotName, originGridId: null };
     const itemEl = e.target.closest('.grid-item') || e.target;
     draggedElement = itemEl;
-    itemEl.classList.add('dragging');
+    setTimeout(() => {
+      itemEl.classList.add('dragging');
+    }, 0);
     // Compute offset click inside slot element (95% relative size, so cellStep fits or default to 0)
     draggedOffsetCells = { x: 0, y: 0 };
     e.dataTransfer.setData('text/plain', item.id);
@@ -3793,8 +3840,19 @@ function createRaidGridItemElement(item, gridContainer, location, containerId = 
   div.style.width = `${info.width * cellStep - 2}px`;
   div.style.height = `${info.height * cellStep - 2}px`;
 
+  const rarity = item.rarity || 'white';
+  div.classList.add(`rarity-border-${rarity}`);
+
+  const rarityLabel = {
+    white: '',
+    green: ' (綠)',
+    blue: ' (藍)',
+    gold: ' (金)',
+    red: ' (紅)'
+  }[rarity];
+
   div.innerHTML = `
-    <span class="item-name">${info.name}</span>
+    <span class="item-name rarity-text-${rarity}">${info.name}${rarityLabel}</span>
     ${item.count > 1 ? `<span class="item-count">${item.count}</span>` : ''}
     ${getDurabilityBarHTML(item)}
   `;
@@ -3803,7 +3861,9 @@ function createRaidGridItemElement(item, gridContainer, location, containerId = 
     draggedItem = { itemRef: item, originSlot: location, originGridId: gridContainer.id, containerId: containerId };
     const itemEl = e.target.closest('.grid-item') || e.target;
     draggedElement = itemEl;
-    itemEl.classList.add('dragging');
+    setTimeout(() => {
+      itemEl.classList.add('dragging');
+    }, 0);
     const rect = itemEl.getBoundingClientRect();
     const clickX = e.clientX - rect.left;
     const clickY = e.clientY - rect.top;

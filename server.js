@@ -137,6 +137,42 @@ function sanitizeEquipped(equipped) {
   return equipped;
 }
 
+function sanitizeInventoryRarities(stash, equipped) {
+  let changed = false;
+  const enforce = (item) => {
+    if (!item || item.type === null || item.type === undefined) return;
+    let expectedRarity = null;
+    if (item.type === 'amulet_guangong') expectedRarity = 'red';
+    else if (item.type === 'amulet_jesus') expectedRarity = 'gold';
+    else if (item.type === 'amulet_mazu') expectedRarity = 'purple';
+    else if (item.type === 'amulet_guanyin') expectedRarity = 'blue';
+    else if (item.type === 'amulet_ganesha') expectedRarity = 'green';
+
+    if (expectedRarity && item.rarity !== expectedRarity) {
+      item.rarity = expectedRarity;
+      changed = true;
+    }
+  };
+
+  if (Array.isArray(stash)) {
+    stash.forEach(enforce);
+  }
+
+  if (equipped) {
+    const slots = ['helmet', 'armor', 'weapon', 'backpack', 'pocket1', 'pocket2', 'ammo', 'quick1', 'quick2', 'quick3', 'quick4', 'quick5', 'accessory'];
+    slots.forEach(slot => {
+      const item = equipped[slot];
+      if (item) {
+        enforce(item);
+        if (slot === 'backpack' && Array.isArray(item.items)) {
+          item.items.forEach(enforce);
+        }
+      }
+    });
+  }
+  return changed;
+}
+
 // Item Catalog
 const ITEMS = {
   pistol: { id: 'pistol', name: '手槍', width: 2, height: 1, type: 'weapon', price: 1500, sellPrice: 750, maxAmmo: 8, baseDamage: 34, reloadTime: 1500, ammoType: 'ammo_9mm' },
@@ -168,7 +204,22 @@ function getItemStats(item) {
   const baseInfo = ITEMS[item.type];
   if (!baseInfo) return null;
 
-  const stats = { ...baseInfo, rarity: item.rarity || 'white' };
+  let rarity = item.rarity || 'white';
+  if (item.type === 'amulet_guangong') rarity = 'red';
+  else if (item.type === 'amulet_jesus') rarity = 'gold';
+  else if (item.type === 'amulet_mazu') rarity = 'purple';
+  else if (item.type === 'amulet_guanyin') rarity = 'blue';
+  else if (item.type === 'amulet_ganesha') rarity = 'green';
+
+  try {
+    if (item.type === 'amulet_guangong') item.rarity = 'red';
+    else if (item.type === 'amulet_jesus') item.rarity = 'gold';
+    else if (item.type === 'amulet_mazu') item.rarity = 'purple';
+    else if (item.type === 'amulet_guanyin') item.rarity = 'blue';
+    else if (item.type === 'amulet_ganesha') item.rarity = 'green';
+  } catch(e) {}
+
+  const stats = { ...baseInfo, rarity: rarity };
   
   const rarityFactors = {
     white: { price: 1.0, stat: 1.0 },
@@ -396,14 +447,25 @@ app.post('/api/login', (req, res) => {
     if (!match) return res.status(400).json({ error: '帳號或密碼錯誤' });
 
     const updatedUser = checkAndResetDailyQuests(user);
+    const stash = JSON.parse(updatedUser.stash_json);
+    const equipped = sanitizeEquipped(JSON.parse(updatedUser.equipped_json));
+    const changed = sanitizeInventoryRarities(stash, equipped);
+    if (changed) {
+      db.prepare('UPDATE users SET stash_json = ?, equipped_json = ? WHERE id = ?').run(
+        JSON.stringify(stash),
+        JSON.stringify(equipped),
+        updatedUser.id
+      );
+    }
+
     res.json({
       id: updatedUser.id,
       username: updatedUser.username,
       cash: updatedUser.cash,
       xp: updatedUser.xp,
       level: updatedUser.level,
-      stash: JSON.parse(updatedUser.stash_json),
-      equipped: sanitizeEquipped(JSON.parse(updatedUser.equipped_json)),
+      stash: stash,
+      equipped: equipped,
       medal_count: updatedUser.medal_count || 0,
       quests: JSON.parse(updatedUser.quests_json),
       cheat_card_purchases: updatedUser.cheat_card_purchases || 0,
@@ -421,14 +483,25 @@ app.post('/api/profile', (req, res) => {
     const user = selectUserById.get(userId);
     if (!user) return res.status(404).json({ error: '未找到該玩家' });
     const updatedUser = checkAndResetDailyQuests(user);
+    const stash = JSON.parse(updatedUser.stash_json);
+    const equipped = sanitizeEquipped(JSON.parse(updatedUser.equipped_json));
+    const changed = sanitizeInventoryRarities(stash, equipped);
+    if (changed) {
+      db.prepare('UPDATE users SET stash_json = ?, equipped_json = ? WHERE id = ?').run(
+        JSON.stringify(stash),
+        JSON.stringify(equipped),
+        updatedUser.id
+      );
+    }
+
     res.json({
       id: updatedUser.id,
       username: updatedUser.username,
       cash: updatedUser.cash,
       xp: updatedUser.xp,
       level: updatedUser.level,
-      stash: JSON.parse(updatedUser.stash_json),
-      equipped: sanitizeEquipped(JSON.parse(updatedUser.equipped_json)),
+      stash: stash,
+      equipped: equipped,
       medal_count: updatedUser.medal_count || 0,
       quests: JSON.parse(updatedUser.quests_json),
       cheat_card_purchases: updatedUser.cheat_card_purchases || 0,
@@ -450,6 +523,7 @@ app.get('/api/leaderboard', (req, res) => {
       let equipped = {};
       try { stash = JSON.parse(u.stash_json || '[]'); } catch(e){}
       try { equipped = JSON.parse(u.equipped_json || '{}'); } catch(e){}
+      sanitizeInventoryRarities(stash, equipped);
       const value = calculateTotalValue(stash, equipped, u.cash);
       return {
         username: u.username,
@@ -493,6 +567,7 @@ app.get('/api/leaderboard', (req, res) => {
       let equipped = {};
       try { stash = JSON.parse(u.stash_json || '[]'); } catch(e){}
       try { equipped = JSON.parse(u.equipped_json || '{}'); } catch(e){}
+      sanitizeInventoryRarities(stash, equipped);
 
       const processItem = (item) => {
         if (!item || item.type === null || item.type === undefined) return;
@@ -539,7 +614,8 @@ app.get('/api/leaderboard', (req, res) => {
     }).slice(0, 10).map(item => ({
       username: item.username,
       value: item.rarityRank * 1000000 + item.price,
-      formattedValue: `${item.itemName}(${item.rarityName}) - $${item.price.toLocaleString()}`
+      formattedValue: `${item.itemName}(${item.rarityName}) - $${item.price.toLocaleString()}`,
+      rarity: item.rarity
     }));
 
     res.json({
@@ -615,9 +691,10 @@ app.post('/api/bankruptcy', (req, res) => {
     }
 
     // Update stash, equipped, cash, xp, level, and deployed_after_relief (set to 0)
+    sanitizeInventoryRarities(stash, equipped);
     updateUserStash.run(
       JSON.stringify(stash),
-      user.equipped_json,
+      JSON.stringify(equipped),
       2000,
       user.xp,
       user.level,
@@ -808,6 +885,7 @@ app.post('/api/synthesize', (req, res) => {
     }
 
     // Save changes to database
+    sanitizeInventoryRarities(stash, equipped);
     db.prepare('UPDATE users SET stash_json = ?, equipped_json = ? WHERE id = ?').run(
       JSON.stringify(stash),
       JSON.stringify(equipped),
@@ -2363,6 +2441,7 @@ function handlePlayerDeath(mapId, socketId, p, killerId) {
     }
   }
 
+  sanitizeInventoryRarities(p.stash, updatedEquipped);
   try {
     updateUserStash.run(
       JSON.stringify(p.stash),
@@ -2564,6 +2643,7 @@ function handleExtraction(mapId, socketId, p) {
 
   // 1. Player brought back everything equipped
   // Update DB with current equipped items and stash items
+  sanitizeInventoryRarities(p.stash, p.equipped);
   try {
     updateUserStash.run(
       JSON.stringify(p.stash),
@@ -2991,7 +3071,11 @@ io.on('connection', (socket) => {
       type: item.type,
       x: space.x,
       y: space.y,
-      count: item.count || 1
+      count: item.count || 1,
+      rarity: item.rarity,
+      durability: item.durability,
+      maxDurability: item.maxDurability,
+      ammoCount: item.ammoCount
     });
     p.equipped[slot] = null;
     p.equipped.backpack.items = bpItems;
@@ -3107,7 +3191,11 @@ io.on('connection', (socket) => {
       type: item.type,
       x: targetX,
       y: targetY,
-      count: item.count
+      count: item.count,
+      rarity: item.rarity,
+      durability: item.durability,
+      maxDurability: item.maxDurability,
+      ammoCount: item.ammoCount
     });
 
     // If it is a trash item, auto-fill all remaining slots in the backpack!
@@ -3208,6 +3296,9 @@ io.on('connection', (socket) => {
         x: space.x,
         y: space.y,
         count: oldItem.count || 1,
+        rarity: oldItem.rarity,
+        durability: oldItem.durability,
+        maxDurability: oldItem.maxDurability,
         ammoCount: oldItem.ammoCount
       });
       p.equipped[slot] = item;
@@ -3308,8 +3399,8 @@ io.on('connection', (socket) => {
       return socket.emit('error_msg', { message: '垃圾無法遺棄至箱子內，必須帶回大廳處置！' });
     }
 
-    const cCols = 4;
-    const cRows = 4;
+    const cCols = c.cols || 4;
+    const cRows = c.rows || 4;
     let targetX = toX;
     let targetY = toY;
 
@@ -3349,6 +3440,9 @@ io.on('connection', (socket) => {
       x: targetX,
       y: targetY,
       count: item.count,
+      rarity: item.rarity,
+      durability: item.durability,
+      maxDurability: item.maxDurability,
       ammoCount: item.ammoCount
     });
 
@@ -3447,6 +3541,7 @@ io.on('connection', (socket) => {
       if (!user) return socket.emit('error_msg', { message: '存檔失敗，用戶不存在' });
 
       const sanitizedEquipped = sanitizeEquipped(equipped);
+      sanitizeInventoryRarities(stash, sanitizedEquipped);
 
       // Security check - pass correct user.level
       const unlockedCells = user.unlocked_stash_cells !== undefined ? user.unlocked_stash_cells : 40;
